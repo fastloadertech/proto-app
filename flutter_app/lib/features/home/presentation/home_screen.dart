@@ -14,9 +14,17 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.onBrowseCategories,
     required this.onOpenProfile,
+    this.onOpenActivity,
+    this.onOpenNutrition,
+    this.onOpenWorkouts,
+    this.onOpenHealth,
   });
   final VoidCallback onBrowseCategories;
   final VoidCallback onOpenProfile;
+  final VoidCallback? onOpenActivity;
+  final VoidCallback? onOpenNutrition;
+  final VoidCallback? onOpenWorkouts;
+  final VoidCallback? onOpenHealth;
 
   void _browse(BuildContext context, {String? category, bool search = false}) {
     Navigator.of(context).push(
@@ -178,6 +186,38 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 19),
+                    if (onOpenActivity != null) ...[
+                      FilledButton.icon(
+                        onPressed: onOpenActivity,
+                        icon: const Icon(Icons.monitor_heart_outlined),
+                        label: const Text('Activity • steps and GPS'),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (onOpenNutrition != null) ...[
+                      FilledButton.tonalIcon(
+                        onPressed: onOpenNutrition,
+                        icon: const Icon(Icons.restaurant_menu),
+                        label: const Text('Nutrition • food and water'),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (onOpenWorkouts != null) ...[
+                      FilledButton.tonalIcon(
+                        onPressed: onOpenWorkouts,
+                        icon: const Icon(Icons.fitness_center),
+                        label: const Text('Workouts • gym and strength'),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (onOpenHealth != null) ...[
+                      FilledButton.icon(
+                        onPressed: onOpenHealth,
+                        icon: const Icon(Icons.favorite_border),
+                        label: const Text('Health dashboard'),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     InkWell(
                       onTap: () => _browse(context, search: true),
                       borderRadius: BorderRadius.circular(13),

@@ -1,0 +1,7 @@
+# Flutter integration plan
+
+`flutter_app/` is the canonical Flutter client. Its current `ApiClient`, `ApiTransport`, `HttpApiTransport`, `ApiFailure`, repository interfaces, and auth session boundary remain in place. Commerce adapters continue to use `ApiConfig` and their existing optional Loader-backed development API.
+
+`lib/core/api/proto_service_client.dart` adds an unused, separate Proto origin. Its default local URL is `http://localhost:3201` through `PROTO_SERVICE_API_BASE_URL`; production requires an explicit `PROTO_SERVICE_PRODUCTION_API_BASE_URL`. Both values are public origins, not secrets. It reuses the current HTTP abstraction and error mapping. A `ProtoTokenProvider` supplies a bearer token only after Proto auth is implemented; no Loader token is copied, no new token storage is introduced, and no commerce repository is redirected. The only response model currently included is the actual health response.
+
+When future modules are approved, create feature-specific repository interfaces and adapters that receive `ProtoServiceClient`. Introduce a secure native session store and backend logout only with a verified auth design. Health, workout, and nutrition modules should each own their state controller instead of expanding the commerce `AppController`. Test adapter contracts with fake transports before real network use. On Android emulator, the localhost origin will need a host-reachable address; production must use HTTPS.

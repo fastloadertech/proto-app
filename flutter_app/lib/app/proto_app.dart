@@ -12,6 +12,19 @@ import '../features/auth/data/local_auth_repository.dart';
 import '../features/auth/domain/auth_repository.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/presentation/splash_screen.dart';
+import '../features/activity/data/activity_controller.dart';
+import '../features/activity/data/activity_store.dart';
+import '../features/activity/data/geolocator_source.dart';
+import '../features/activity/data/health_source.dart';
+import '../features/activity/presentation/activity_screen.dart';
+import '../features/nutrition/data/food_provider.dart';
+import '../features/nutrition/data/nutrition_controller.dart';
+import '../features/nutrition/data/nutrition_store.dart';
+import '../features/nutrition/presentation/nutrition_screen.dart';
+import '../features/workouts/data/workout_controller.dart';
+import '../features/workouts/data/workout_store.dart';
+import '../features/workouts/presentation/workout_screen.dart';
+import '../features/health/presentation/health_dashboard_screen.dart';
 import '../features/bag/presentation/bag_screen.dart';
 import '../features/catalog/data/api_catalog_repository.dart';
 import '../features/catalog/data/local_catalog_repository.dart';
@@ -34,6 +47,9 @@ class ProtoApp extends StatefulWidget {
     this.catalogRepository,
     this.orderRepository,
     this.apiTransport,
+    this.activityController,
+    this.nutritionController,
+    this.workoutController,
   });
   final bool liveAuth;
   final bool liveCatalog;
@@ -43,11 +59,30 @@ class ProtoApp extends StatefulWidget {
   final CatalogRepository? catalogRepository;
   final OrderRepository? orderRepository;
   final ApiTransport? apiTransport;
+  final ActivityController? activityController;
+  final NutritionController? nutritionController;
+  final WorkoutController? workoutController;
   @override
   State<ProtoApp> createState() => _ProtoAppState();
 }
 
 class _ProtoAppState extends State<ProtoApp> {
+  late final ActivityController _activityController =
+      widget.activityController ??
+      ActivityController(
+        openStore: openActivityStore,
+        health: createHealthStepSource(),
+        gps: GeolocatorSource(),
+      );
+  late final NutritionController _nutritionController =
+      widget.nutritionController ??
+      NutritionController(
+        openStore: openNutritionStore,
+        provider: OpenFoodFactsProvider(),
+      );
+  late final WorkoutController _workoutController =
+      widget.workoutController ??
+      WorkoutController(openStore: openWorkoutStore);
   late final ApiTransport? _transport =
       widget.apiTransport ??
       ((widget.liveAuth && widget.authRepository == null) ||
@@ -93,6 +128,9 @@ class _ProtoAppState extends State<ProtoApp> {
 
   @override
   void dispose() {
+    if (widget.activityController == null) _activityController.dispose();
+    if (widget.nutritionController == null) _nutritionController.dispose();
+    if (widget.workoutController == null) _workoutController.dispose();
     _controller.dispose();
     if (widget.apiTransport == null && _transport is HttpApiTransport) {
       _transport.close();
@@ -142,6 +180,20 @@ class _ProtoAppState extends State<ProtoApp> {
         '/checkout': (context) => const CheckoutScreen(),
         '/addresses': (context) => const DeliveryAddressScreen(),
         '/orders': (context) => const OrdersScreen(),
+        '/activity': (context) =>
+            ActivityScreen(controller: _activityController),
+        '/nutrition': (context) =>
+            NutritionScreen(controller: _nutritionController),
+        '/workouts': (context) => WorkoutScreen(
+          controller: _workoutController,
+          activity: _activityController,
+          nutrition: _nutritionController,
+        ),
+        '/health': (context) => HealthDashboardScreen(
+          activity: _activityController,
+          nutrition: _nutritionController,
+          workouts: _workoutController,
+        ),
       },
     ),
   );

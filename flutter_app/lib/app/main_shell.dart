@@ -34,6 +34,14 @@ class _MainShellState extends State<MainShell> {
                 HomeScreen(
                   onBrowseCategories: () => _select(1),
                   onOpenProfile: () => _select(3),
+                  onOpenActivity: () =>
+                      Navigator.of(context).pushNamed('/activity'),
+                  onOpenNutrition: () =>
+                      Navigator.of(context).pushNamed('/nutrition'),
+                  onOpenWorkouts: () =>
+                      Navigator.of(context).pushNamed('/workouts'),
+                  onOpenHealth: () =>
+                      Navigator.of(context).pushNamed('/health'),
                 ),
                 const CategoriesScreen(),
                 BagScreen(onBrowse: () => _select(0)),
@@ -63,6 +71,7 @@ class _MainShellState extends State<MainShell> {
         selectedIndex: _index,
         cartCount: cartCount,
         onSelect: _select,
+        onOpenHealth: () => Navigator.of(context).pushNamed('/health'),
       ),
     );
   }
@@ -74,11 +83,13 @@ class MainShellNavigationBar extends StatelessWidget {
     required this.selectedIndex,
     required this.cartCount,
     required this.onSelect,
+    this.onOpenHealth,
   });
 
   final int selectedIndex;
   final int cartCount;
   final ValueChanged<int> onSelect;
+  final VoidCallback? onOpenHealth;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -125,6 +136,14 @@ class MainShellNavigationBar extends StatelessWidget {
                   selected: selectedIndex == 3,
                   onTap: () => onSelect(3),
                 ),
+                if (onOpenHealth != null)
+                  _NavItem(
+                    label: 'Health',
+                    icon: Icons.favorite_border,
+                    selectedIcon: Icons.favorite,
+                    selected: false,
+                    onTap: onOpenHealth!,
+                  ),
               ],
             ),
           ),

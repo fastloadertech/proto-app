@@ -2,6 +2,20 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Read your step totals from Apple Health for the activity dashboard.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan packaged food barcodes and take food photos when you choose to.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose a food photo for an optional recognition request.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Proto does not write health data in this version.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Record your route only while you run a walking, running, or cycling activity.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Continue a user-started activity while Proto is in the background or the screen is locked.</string>
+	<key>UIBackgroundModes</key>
+	<array><string>location</string></array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

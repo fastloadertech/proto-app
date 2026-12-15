@@ -1,5 +1,9 @@
 # Proto
 
+**Milestone 1 repository layout:** `flutter_app/` is the canonical Flutter client. The root Flutter app and root Expo prototype are preserved as reference projects. `proto_backend/` is the new, independent Proto API foundation and proposed database design; its README explains local setup. Existing Flutter commerce live adapters still point to the previous shared development backend until a separately approved migration.
+
+The canonical Flutter app now has local [Activity](flutter_app/docs/activity-mvp.md), [Nutrition](flutter_app/docs/nutrition-mvp.md) and [Workouts](flutter_app/docs/workout-mvp.md) tracking, summarized in the [Health dashboard](flutter_app/docs/health-dashboard.md). Nutrition photo recognition has a guarded development backend route and stays unavailable until its private providers are configured.
+
 A Flutter customer app for protein and fitness essentials, with a charcoal and electric-lime identity, bundled Inter typography, and native vector product artwork. Authentication, catalog reading, and orders can each connect to the shared NestJS backend through separate opt-in flags. The local repositories remain the default. Payment, driver assignment, ETA, and live delivery are not connected.
 
 ## Day 11 live orders (opt-in)

@@ -1,5 +1,15 @@
 # Proto
 
+**Milestone 6 Health dashboard:** Home and the bottom navigation now open a unified, local overview of Activity, Nutrition and Workouts, with goals, trends and rule-based observations. See [dashboard architecture and limitations](docs/health-dashboard.md).
+
+**Milestone 5 Workouts:** Home now opens local workout planning, live strength tracking, rest timers, history and derived performance analytics. See [workout implementation and limitations](docs/workout-mvp.md).
+
+**Milestone 4 Nutrition:** Home now opens a local Nutrition diary with manual foods, barcode lookup, photo review, recipes, water and user-defined goals. Online product data is attributed; AI photo recognition is disabled until a guarded development backend is configured. See [nutrition implementation and setup](docs/nutrition-mvp.md).
+
+**Canonical Flutter application:** this `flutter_app/` tree contains the Day 14 commerce implementation. The root Flutter and Expo trees are reference projects. Milestone 1 adds an unused Proto service integration boundary in `lib/core/api/proto_service_client.dart`; existing demo and live commerce routes are unchanged. The independent API foundation and proposed schema are documented in `../proto_backend/README.md`.
+
+**Milestone 2 activity MVP:** Open **Activity • steps and GPS** from Home. Daily steps come only from Health Connect or HealthKit after consent. Walk, run, and cycle routes use the phone's GPS and are saved locally, without login or a backend connection. See [activity MVP implementation and device checklist](docs/activity-mvp.md) for permissions, data handling, limitations, and verification.
+
 A Flutter customer app for protein and fitness essentials, with a charcoal and electric-lime identity, bundled Inter typography, and native vector product artwork. Authentication, catalog reading, orders, and read-only delivery status can each connect to the shared NestJS backend through separate opt-in flags. The local repositories remain the default. Payment, driver identity, ETA, and live location are not connected.
 
 ## Day 14 checkout reliability

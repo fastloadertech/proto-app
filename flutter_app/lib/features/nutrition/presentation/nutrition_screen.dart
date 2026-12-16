@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/proto_theme.dart';
+import '../../../core/theme/fitness_widgets.dart';
 import '../data/nutrition_controller.dart';
 import '../domain/nutrition_models.dart';
 import 'food_flows.dart';
@@ -29,6 +30,16 @@ class _NutritionScreenState extends State<NutritionScreen> {
   }
 
   String get day => nutritionDay(date);
+  Future<void> _selectDate() async {
+    final chosen = await showDatePicker(
+      context: context,
+      initialDate: date,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (chosen != null) setState(() => date = chosen);
+  }
+
   void showError(Object error) {
     if (mounted)
       ScaffoldMessenger.of(context).showSnackBar(
@@ -223,9 +234,11 @@ class _NutritionScreenState extends State<NutritionScreen> {
       final goals = c.goalsFor(day);
       final meals = c.mealsFor(day);
       final water = c.waterFor(day);
-      final remaining = goals.kcal == null || totals.kcal == null
+      final hasMeals = meals.isNotEmpty;
+      final observedCalories = hasMeals ? totals.kcal : null;
+      final remaining = goals.kcal == null || observedCalories == null
           ? null
-          : goals.kcal! - totals.kcal!;
+          : goals.kcal! - observedCalories;
       return Scaffold(
         appBar: AppBar(title: const Text('Nutrition')),
         body: Center(
@@ -250,78 +263,159 @@ class _NutritionScreenState extends State<NutritionScreen> {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                Row(
-                  children: [
-                    IconButton(
-                      tooltip: 'Previous day',
-                      onPressed: () => setState(
-                        () => date = date.subtract(const Duration(days: 1)),
+                FitnessSurface(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Previous day',
+                        onPressed: () => setState(
+                          () => date = date.subtract(const Duration(days: 1)),
+                        ),
+                        icon: const Icon(Icons.chevron_left),
                       ),
-                      icon: const Icon(Icons.chevron_left),
-                    ),
-                    Expanded(
-                      child: Text(
-                        day,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      Expanded(
+                        child: TextButton.icon(
+                          onPressed: _selectDate,
+                          icon: const Icon(
+                            Icons.calendar_month_outlined,
+                            size: 18,
+                          ),
+                          label: Text(
+                            day,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: 'Next day',
-                      onPressed: () => setState(
-                        () => date = date.add(const Duration(days: 1)),
+                      IconButton(
+                        tooltip: 'Next day',
+                        onPressed: () => setState(
+                          () => date = date.add(const Duration(days: 1)),
+                        ),
+                        icon: const Icon(Icons.chevron_right),
                       ),
-                      icon: const Icon(Icons.chevron_right),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(height: 14),
+                if (!c.loaded) const LinearProgressIndicator(),
                 if (c.error != null) _panel(Text(c.error!)),
-                _panel(
-                  Column(
+                FitnessSurface(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'Calories',
-                              style: TextStyle(fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: c.canWrite ? _editGoals : null,
-                            child: const Text('Edit targets'),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        nutrientText(totals.kcal, 'kcal'),
-                        style: const TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      Text(
-                        'of ${nutrientText(goals.kcal, 'kcal')} target • ${nutrientText(remaining, 'kcal')} remaining',
-                        style: const TextStyle(color: ProtoColors.muted),
-                      ),
-                      const Text(
-                        'Remaining = your target − logged intake. Exercise is not subtracted.',
-                        style: TextStyle(
-                          color: ProtoColors.muted,
-                          fontSize: 11,
+                      FitnessSectionTitle(
+                        'Energy',
+                        action: TextButton(
+                          onPressed: c.canWrite ? _editGoals : null,
+                          child: const Text('Edit targets'),
                         ),
                       ),
                       const SizedBox(height: 12),
-                      _progress(totals.kcal, goals.kcal),
-                      const SizedBox(height: 12),
-                      _macro('Protein', totals.protein, goals.protein),
-                      _macro('Carbohydrates', totals.carbs, goals.carbs),
-                      _macro('Fat', totals.fat, goals.fat),
-                      _macro('Fibre', totals.fibre, goals.fibre),
-                      const SizedBox(height: 4),
+                      LayoutBuilder(
+                        builder: (context, limits) {
+                          final ring = FitnessProgressRing(
+                            value:
+                                observedCalories == null ||
+                                    goals.kcal == null ||
+                                    goals.kcal! <= 0
+                                ? null
+                                : observedCalories / goals.kcal!,
+                            center: observedCalories == null
+                                ? '—'
+                                : nutrientText(observedCalories, 'kcal'),
+                            label: hasMeals ? 'consumed' : 'No meals logged',
+                            icon: Icons.local_fire_department_outlined,
+                          );
+                          final detail = Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                remaining == null
+                                    ? goals.kcal == null
+                                          ? 'Set your daily target'
+                                          : 'Log your first meal'
+                                    : '${nutrientText(remaining, 'kcal')} remaining',
+                                style: const TextStyle(
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'of ${nutrientText(goals.kcal, 'kcal')} target',
+                                style: const TextStyle(
+                                  color: ProtoColors.muted,
+                                ),
+                              ),
+                              if (observedCalories != null &&
+                                  goals.kcal != null)
+                                Text(
+                                  '${(observedCalories / goals.kcal! * 100).round()}% of daily target',
+                                  style: const TextStyle(
+                                    color: ProtoColors.lime,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              const SizedBox(height: 6),
+                              const Text(
+                                'Exercise is kept separate from food intake.',
+                                style: TextStyle(
+                                  color: ProtoColors.muted,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          );
+                          return limits.maxWidth < 460
+                              ? Column(
+                                  children: [
+                                    ring,
+                                    const SizedBox(height: 12),
+                                    detail,
+                                  ],
+                                )
+                              : Row(
+                                  children: [
+                                    ring,
+                                    const SizedBox(width: 24),
+                                    Expanded(child: detail),
+                                  ],
+                                );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                FitnessSurface(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const FitnessSectionTitle('Macros'),
+                      const SizedBox(height: 6),
+                      _macro(
+                        'Protein',
+                        hasMeals ? totals.protein : null,
+                        goals.protein,
+                      ),
+                      _macro(
+                        'Carbohydrates',
+                        hasMeals ? totals.carbs : null,
+                        goals.carbs,
+                      ),
+                      _macro('Fat', hasMeals ? totals.fat : null, goals.fat),
+                      _macro(
+                        'Fibre',
+                        hasMeals ? totals.fibre : null,
+                        goals.fibre,
+                      ),
                       const Text(
-                        'Unknown nutrients stay unknown when a logged food has no value.',
+                        'Unlabelled nutrients stay unknown.',
                         style: TextStyle(
                           color: ProtoColors.muted,
                           fontSize: 11,
@@ -331,23 +425,42 @@ class _NutritionScreenState extends State<NutritionScreen> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                _panel(
-                  Column(
+                FitnessSurface(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Water',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 17,
-                        ),
+                      const FitnessSectionTitle('Hydration'),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.water_drop_outlined,
+                            color: ProtoColors.lime,
+                            size: 28,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            water.isEmpty ? '—' : '${c.waterTotalFor(day)} ml',
+                            style: const TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ],
                       ),
                       Text(
-                        '${c.waterTotalFor(day)} ml of ${goals.waterMl == null ? 'unset goal' : '${goals.waterMl} ml goal'}',
+                        water.isEmpty
+                            ? 'No water logged · ${goals.waterMl == null ? 'Set a daily goal' : '${goals.waterMl} ml goal'}'
+                            : '${c.waterTotalFor(day)} ml of ${goals.waterMl == null ? 'unset goal' : '${goals.waterMl} ml goal'}',
                       ),
-                      _progress(
-                        c.waterTotalFor(day).toDouble(),
-                        goals.waterMl?.toDouble(),
+                      FitnessProgressBar(
+                        label: 'Daily water',
+                        value: water.isEmpty || goals.waterMl == null
+                            ? null
+                            : c.waterTotalFor(day) / goals.waterMl!,
+                        detail: goals.waterMl == null
+                            ? 'No goal'
+                            : '${goals.waterMl} ml',
                       ),
                       Wrap(
                         spacing: 8,
@@ -444,107 +557,117 @@ class _NutritionScreenState extends State<NutritionScreen> {
     },
   );
 
-  Widget _mealCard(MealKind meal, List<MealEntry> entries) => _panel(
-    Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _mealCard(MealKind meal, List<MealEntry> entries) => FitnessSurface(
+    child: ExpansionTile(
+      key: ValueKey('${day}-${meal.name}'),
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: EdgeInsets.zero,
+      initiallyExpanded: entries.isNotEmpty,
+      title: Text(
+        meal.name[0].toUpperCase() + meal.name.substring(1),
+        style: const TextStyle(fontWeight: FontWeight.w800),
+      ),
+      subtitle: Text(
+        entries.isEmpty
+            ? 'Nothing logged yet'
+            : '${entries.length} ${entries.length == 1 ? 'entry' : 'entries'} · '
+                  '${nutrientText(Nutrients.sum(entries.map((e) => e.nutrients)).kcal, 'kcal')}',
+      ),
+      trailing: TextButton(
+        onPressed: widget.controller.canWrite ? () => _addFood(meal) : null,
+        child: const Text('Add food'),
+      ),
       children: [
-        Row(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Text(
-                meal.name[0].toUpperCase() + meal.name.substring(1),
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
+            for (final entry in entries)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(entry.items.map((i) => i.food.name).join(', ')),
+                subtitle: Text(
+                  entry.items
+                      .map(
+                        (i) =>
+                            '${i.quantity.toStringAsFixed(0)} ${i.food.basis == FoodBasis.grams ? 'g' : 'ml'} • ${i.food.source} • ${i.food.quality.name}',
+                      )
+                      .join(', '),
+                ),
+                trailing: PopupMenuButton<String>(
+                  onSelected: (action) async {
+                    try {
+                      if (action == 'edit') {
+                        await _editMeal(entry);
+                      } else if (action == 'delete') {
+                        await widget.controller.deleteMeal(entry.id);
+                      } else if (action == 'save') {
+                        await widget.controller.putSavedMeal(
+                          SavedMeal(
+                            name: entry.items
+                                .map((i) => i.food.name)
+                                .join(' + '),
+                            items: entry.items,
+                          ),
+                        );
+                      }
+                    } catch (error) {
+                      showError(error);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'edit',
+                      child: Text('Edit meal'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'save',
+                      child: Text('Save meal'),
+                    ),
+                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  ],
+                  child: Text(nutrientText(entry.nutrients.kcal, 'kcal')),
                 ),
               ),
-            ),
-            TextButton(
-              onPressed: widget.controller.canWrite
-                  ? () => _addFood(meal)
-                  : null,
-              child: const Text('Add food'),
-            ),
-          ],
-        ),
-        if (entries.isEmpty)
-          const Text(
-            'Nothing logged yet',
-            style: TextStyle(color: ProtoColors.muted),
-          ),
-        for (final entry in entries)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(entry.items.map((i) => i.food.name).join(', ')),
-            subtitle: Text(
-              entry.items
-                  .map(
-                    (i) =>
-                        '${i.quantity.toStringAsFixed(0)} ${i.food.basis == FoodBasis.grams ? 'g' : 'ml'} • ${i.food.source} • ${i.food.quality.name}',
-                  )
-                  .join(', '),
-            ),
-            trailing: PopupMenuButton<String>(
-              onSelected: (action) async {
-                try {
-                  if (action == 'edit') {
-                    await _editMeal(entry);
-                  } else if (action == 'delete') {
-                    await widget.controller.deleteMeal(entry.id);
-                  } else if (action == 'save') {
-                    await widget.controller.putSavedMeal(
-                      SavedMeal(
-                        name: entry.items.map((i) => i.food.name).join(' + '),
-                        items: entry.items,
-                      ),
-                    );
-                  }
-                } catch (error) {
-                  showError(error);
-                }
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 'edit', child: Text('Edit meal')),
-                const PopupMenuItem(value: 'save', child: Text('Save meal')),
-                const PopupMenuItem(value: 'delete', child: Text('Delete')),
-              ],
-              child: Text(nutrientText(entry.nutrients.kcal, 'kcal')),
-            ),
-          ),
-        Wrap(
-          spacing: 8,
-          children: [
-            TextButton.icon(
-              onPressed: widget.controller.canWrite
-                  ? () => _aiMeal(meal)
-                  : null,
-              icon: const Icon(Icons.camera_alt_outlined),
-              label: const Text('AI photo'),
-            ),
-            TextButton.icon(
-              onPressed: widget.controller.canWrite
-                  ? () async {
-                      final item = await Navigator.push<MealItem>(
-                        context,
-                        MaterialPageRoute(builder: (_) => BarcodeFoodScreen(controller: widget.controller)),
-                      );
-                      if (item != null) {
-                        try {
-                          await widget.controller.putMeal(
-                            MealEntry(
-                              localDate: day,
-                              meal: meal,
-                              items: [item],
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  onPressed: widget.controller.canWrite
+                      ? () => _aiMeal(meal)
+                      : null,
+                  icon: const Icon(Icons.camera_alt_outlined),
+                  label: const Text('AI photo'),
+                ),
+                TextButton.icon(
+                  onPressed: widget.controller.canWrite
+                      ? () async {
+                          final item = await Navigator.push<MealItem>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => BarcodeFoodScreen(
+                                controller: widget.controller,
+                              ),
                             ),
                           );
-                        } catch (error) {
-                          showError(error);
+                          if (item != null) {
+                            try {
+                              await widget.controller.putMeal(
+                                MealEntry(
+                                  localDate: day,
+                                  meal: meal,
+                                  items: [item],
+                                ),
+                              );
+                            } catch (error) {
+                              showError(error);
+                            }
+                          }
                         }
-                      }
-                    }
-                  : null,
-              icon: const Icon(Icons.qr_code_scanner),
-              label: const Text('Scan barcode'),
+                      : null,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('Scan barcode'),
+                ),
+              ],
             ),
           ],
         ),
@@ -667,33 +790,12 @@ class _NutritionScreenState extends State<NutritionScreen> {
   );
 }
 
-Widget _panel(Widget child) => Material(
-  color: ProtoColors.surface,
-  shape: RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(18),
-    side: const BorderSide(color: ProtoColors.border),
-  ),
-  child: Padding(padding: const EdgeInsets.all(16), child: child),
-);
-Widget _progress(double? amount, double? target) => LinearProgressIndicator(
-  value: amount == null || target == null || target <= 0
-      ? 0
-      : (amount / target).clamp(0, 1),
-  color: ProtoColors.lime,
-  backgroundColor: ProtoColors.border,
-);
-Widget _macro(String label, double? value, double? target) => Padding(
-  padding: const EdgeInsets.only(bottom: 9),
-  child: Column(
-    children: [
-      Row(
-        children: [
-          Expanded(child: Text(label)),
-          Text('${nutrientText(value)} / ${nutrientText(target)}'),
-        ],
-      ),
-      const SizedBox(height: 4),
-      _progress(value, target),
-    ],
-  ),
-);
+Widget _panel(Widget child) => FitnessSurface(child: child);
+Widget _macro(String label, double? value, double? target) =>
+    FitnessProgressBar(
+      label: label,
+      value: value == null || target == null || target <= 0
+          ? null
+          : value / target,
+      detail: '${nutrientText(value)} / ${nutrientText(target)}',
+    );

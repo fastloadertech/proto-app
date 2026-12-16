@@ -4,6 +4,7 @@ import 'package:proto/app/proto_app.dart';
 import 'package:proto/features/activity/data/activity_controller.dart';
 import 'package:proto/features/activity/data/activity_sources.dart';
 import 'package:proto/features/activity/data/activity_store.dart';
+import 'package:proto/features/activity/presentation/activity_screen.dart';
 import 'package:proto/features/activity/domain/activity_models.dart';
 import 'package:proto/features/health/domain/health_dashboard_data.dart';
 import 'package:proto/features/health/presentation/health_dashboard_screen.dart';
@@ -11,9 +12,11 @@ import 'package:proto/features/nutrition/data/food_provider.dart';
 import 'package:proto/features/nutrition/data/nutrition_controller.dart';
 import 'package:proto/features/nutrition/data/nutrition_store.dart';
 import 'package:proto/features/nutrition/domain/nutrition_models.dart';
+import 'package:proto/features/nutrition/presentation/nutrition_screen.dart';
 import 'package:proto/features/workouts/data/workout_controller.dart';
 import 'package:proto/features/workouts/data/workout_store.dart';
 import 'package:proto/features/workouts/domain/workout_models.dart';
+import 'package:proto/features/workouts/presentation/workout_screen.dart';
 import 'package:sembast/sembast_memory.dart';
 
 class _Health implements HealthStepSource {
@@ -67,16 +70,18 @@ class _Fixture {
   }
 }
 
+var _fixtureSequence = 0;
 Future<_Fixture> _fixture() async {
+  final sequence = _fixtureSequence++;
   final now = DateTime(2026, 12, 14, 10);
   final activityStore = SembastActivityStore(
-    await newDatabaseFactoryMemory().openDatabase('health-a'),
+    await newDatabaseFactoryMemory().openDatabase('health-a-$sequence'),
   );
   final nutritionStore = SembastNutritionStore(
-    await newDatabaseFactoryMemory().openDatabase('health-n'),
+    await newDatabaseFactoryMemory().openDatabase('health-n-$sequence'),
   );
   final workoutStore = SembastWorkoutStore(
-    await newDatabaseFactoryMemory().openDatabase('health-w'),
+    await newDatabaseFactoryMemory().openDatabase('health-w-$sequence'),
   );
   return _Fixture(
     ActivityController(
@@ -277,6 +282,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Today'), findsNothing);
     await tester.scrollUntilVisible(find.text('14 days'), 250);
+    await tester.ensureVisible(find.text('14 days'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('14 days'));
     await tester.pumpAndSettle();
     expect(find.text('14 days'), findsOneWidget);
@@ -306,6 +313,84 @@ void main() {
     await tester.tap(find.text('Health dashboard'));
     await tester.pumpAndSettle();
     expect(find.byType(HealthDashboardScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('four fitness overviews fit narrow phones and desktop widths', (
+    tester,
+  ) async {
+    final f = await _fixture();
+    addTearDown(f.dispose);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    for (final size in [
+      const Size(320, 640),
+      const Size(360, 800),
+      const Size(390, 844),
+      const Size(412, 915),
+      const Size(430, 932),
+      const Size(1440, 900),
+    ]) {
+      tester.view.physicalSize = size;
+      for (final screen in <Widget>[
+        ActivityScreen(controller: f.activity),
+        NutritionScreen(controller: f.nutrition),
+        WorkoutScreen(controller: f.workouts),
+        HealthDashboardScreen(
+          activity: f.activity,
+          nutrition: f.nutrition,
+          workouts: f.workouts,
+        ),
+      ]) {
+        await tester.pumpWidget(MaterialApp(home: screen));
+        await tester.pumpAndSettle();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '${screen.runtimeType} at ${size.width} px',
+        );
+      }
+    }
+  });
+
+  testWidgets('dashboard quick actions open the existing fitness routes', (
+    tester,
+  ) async {
+    final f = await _fixture();
+    addTearDown(f.dispose);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HealthDashboardScreen(
+          activity: f.activity,
+          nutrition: f.nutrition,
+          workouts: f.workouts,
+        ),
+        routes: {
+          '/activity': (_) => ActivityScreen(controller: f.activity),
+          '/nutrition': (_) => NutritionScreen(controller: f.nutrition),
+          '/workouts': (_) => WorkoutScreen(controller: f.workouts),
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final (label, screen) in [
+      ('Record activity', ActivityScreen),
+      ('Log food', NutritionScreen),
+      ('Log water', NutritionScreen),
+      ('Start workout', WorkoutScreen),
+    ]) {
+      await tester.scrollUntilVisible(find.text(label), 250);
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(find.byType(screen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
     expect(tester.takeException(), isNull);
   });
 }

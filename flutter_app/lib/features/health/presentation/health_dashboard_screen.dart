@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/proto_theme.dart';
+import '../../../core/theme/fitness_widgets.dart';
 import '../../activity/data/activity_controller.dart';
-import '../../activity/domain/activity_models.dart';
 import '../../nutrition/data/nutrition_controller.dart';
 import '../../nutrition/domain/nutrition_models.dart';
 import '../../workouts/data/workout_controller.dart';
@@ -236,11 +236,12 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
                       onPressed: today ? null : () => _move(1),
                       icon: const Icon(Icons.chevron_right),
                     ),
-                    TextButton(
-                      onPressed: () =>
-                          setState(() => selected = DateTime.now()),
-                      child: const Text('Jump to today'),
-                    ),
+                    if (!today)
+                      TextButton(
+                        onPressed: () =>
+                            setState(() => selected = DateTime.now()),
+                        child: const Text('Jump to today'),
+                      ),
                   ],
                 ),
                 if (loading ||
@@ -273,65 +274,41 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
+                      FitnessMetricGrid(
                         children: [
                           _metric(
-                            'Steps',
-                            value.activity.steps?.toString() ?? 'Unavailable',
-                            value.activity.stepSource == null
-                                ? 'No health source reading'
-                                : 'From ${value.activity.stepSource!.name == 'healthKit' ? 'HealthKit' : 'Health Connect'}',
-                          ),
-                          _metric(
-                            'GPS distance',
+                            'Distance',
                             value.gpsSessions.isEmpty
                                 ? 'No activity'
                                 : '${(value.gpsSessions.fold<double>(0, (sum, s) => sum + s.distanceMeters) / 1000).toStringAsFixed(2)} km',
-                            'Walk ${_km(value.distanceFor(ActivityKind.walking))} · Run ${_km(value.distanceFor(ActivityKind.running))} · Cycle ${_km(value.distanceFor(ActivityKind.cycling))}',
+                            value.gpsSessions.isEmpty
+                                ? 'No recorded routes'
+                                : '${value.gpsSessions.length} recorded sessions',
                           ),
                           _metric(
-                            'Calories consumed',
-                            _amount(value.nutrients?.kcal, 'kcal'),
-                            value.meals.isEmpty
-                                ? 'No meals logged'
-                                : '${value.meals.length} meals logged',
-                          ),
-                          _metric(
-                            'Protein',
-                            _amount(value.nutrients?.protein, 'g'),
-                            'Logged intake',
-                          ),
-                          _metric(
-                            'Carbohydrates',
-                            _amount(value.nutrients?.carbs, 'g'),
-                            'Logged intake',
-                          ),
-                          _metric(
-                            'Fat',
-                            _amount(value.nutrients?.fat, 'g'),
-                            'Logged intake',
-                          ),
-                          _metric(
-                            'Water',
-                            value.waterMl == null
-                                ? 'Not logged'
-                                : '${value.waterMl} ml',
-                            'Logged intake',
+                            'Active time',
+                            workoutDuration(value.activity.activeDuration),
+                            'GPS activities',
                           ),
                           _metric(
                             'Workouts',
                             '${value.completedWorkoutCount}',
-                            '${workoutDuration(value.workoutDuration)} completed training time',
+                            'Completed today',
+                          ),
+                          _metric(
+                            'Gym time',
+                            workoutDuration(value.workoutDuration),
+                            'Completed training',
                           ),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        'GPS active time: ${workoutDuration(value.activity.activeDuration)}. Health steps, GPS sessions, food intake and gym workouts stay separate.',
-                        style: const TextStyle(
-                          fontSize: 11,
+                      const Tooltip(
+                        message:
+                            'Health-source steps, GPS sessions, food intake and gym workouts are measured separately.',
+                        child: Icon(
+                          Icons.info_outline,
+                          size: 17,
                           color: ProtoColors.muted,
                         ),
                       ),
@@ -342,36 +319,52 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
                   'Daily progress',
                   Column(
                     children: [
-                      _progress(
-                        'Steps',
-                        value.stepProgress,
-                        value.activity.steps == null
-                            ? 'No step reading'
-                            : '${value.activity.steps} / ${value.activity.stepGoal} steps${value.stepGoalIsUserDefined ? ' · Your goal' : ' · Default goal'}',
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 14,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          _ringTile(
+                            'Steps',
+                            value.stepProgress,
+                            value.activity.steps?.toString() ?? '—',
+                            value.activity.steps == null
+                                ? 'Unavailable'
+                                : '${value.activity.stepGoal} goal',
+                            Icons.directions_walk,
+                          ),
+                          _ringTile(
+                            'Calories',
+                            value.calorieProgress,
+                            value.nutrients?.kcal?.toStringAsFixed(0) ?? '—',
+                            value.nutrients?.kcal == null
+                                ? 'Not logged'
+                                : '${value.goals.kcal?.toStringAsFixed(0) ?? 'No'} target',
+                            Icons.local_fire_department_outlined,
+                          ),
+                          _ringTile(
+                            'Protein',
+                            value.proteinProgress,
+                            value.nutrients?.protein == null
+                                ? '—'
+                                : '${value.nutrients!.protein!.toStringAsFixed(0)}g',
+                            value.nutrients?.protein == null
+                                ? 'Unknown'
+                                : '${value.goals.protein?.toStringAsFixed(0) ?? 'No'} target',
+                            Icons.egg_outlined,
+                          ),
+                          _ringTile(
+                            'Hydration',
+                            value.hydrationProgress,
+                            value.waterMl == null ? '—' : '${value.waterMl}ml',
+                            value.waterMl == null
+                                ? 'Not logged'
+                                : '${value.goals.waterMl ?? 'No'} goal',
+                            Icons.water_drop_outlined,
+                          ),
+                        ],
                       ),
-                      _progress(
-                        'Calories',
-                        value.calorieProgress,
-                        _goalLabel(
-                          value.nutrients?.kcal,
-                          value.goals.kcal,
-                          'kcal',
-                        ),
-                      ),
-                      _progress(
-                        'Protein',
-                        value.proteinProgress,
-                        _goalLabel(
-                          value.nutrients?.protein,
-                          value.goals.protein,
-                          'g',
-                        ),
-                      ),
-                      _progress(
-                        'Hydration',
-                        value.hydrationProgress,
-                        _goalLabel(value.waterMl, value.goals.waterMl, 'ml'),
-                      ),
+                      const SizedBox(height: 12),
                       _progress(
                         'Weekly workouts',
                         value.workoutProgress,
@@ -389,8 +382,8 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
                         value.scheduledWorkouts.isEmpty
                             ? 'None scheduled'
                             : value.scheduledWorkoutCompleted!
-                            ? 'Completed workout logged'
-                            : 'Scheduled; none completed',
+                            ? 'Completed today'
+                            : 'Not completed',
                       ),
                       Align(
                         alignment: Alignment.centerLeft,
@@ -430,10 +423,61 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
                   ),
                 ),
                 _card(
+                  'Quick actions',
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _open('/activity'),
+                        icon: const Icon(Icons.directions_run),
+                        label: const Text('Record activity'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _open('/nutrition'),
+                        icon: const Icon(Icons.restaurant_outlined),
+                        label: const Text('Log food'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _open('/nutrition'),
+                        icon: const Icon(Icons.water_drop_outlined),
+                        label: const Text('Log water'),
+                      ),
+                      FilledButton.icon(
+                        onPressed: () => _open('/workouts'),
+                        icon: const Icon(Icons.fitness_center),
+                        label: const Text('Start workout'),
+                      ),
+                    ],
+                  ),
+                ),
+                _card(
                   'Nutrition',
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      _progress(
+                        'Calories',
+                        value.calorieProgress,
+                        '${_amount(value.nutrients?.kcal, 'kcal')} / ${_amount(value.goals.kcal, 'kcal')}',
+                      ),
+                      _progress(
+                        'Protein',
+                        value.proteinProgress,
+                        '${_amount(value.nutrients?.protein, 'g')} / ${_amount(value.goals.protein, 'g')}',
+                      ),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 6,
+                        children: [
+                          Text('Carbs ${_amount(value.nutrients?.carbs, 'g')}'),
+                          Text('Fat ${_amount(value.nutrients?.fat, 'g')}'),
+                          Text(
+                            'Water ${value.waterMl == null ? 'Not logged' : '${value.waterMl} ml'}',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
                       Text(
                         value.meals.isEmpty
                             ? 'No meals logged for this day.'
@@ -468,6 +512,13 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
                       ),
                       Text(
                         '${value.trainingVolumeKg.toStringAsFixed(0)} kg completed training volume today',
+                      ),
+                      _progress(
+                        'Weekly workouts',
+                        value.workoutProgress,
+                        value.weeklyWorkoutTarget == null
+                            ? 'No target set'
+                            : '${value.weeklyWorkoutCount} / ${value.weeklyWorkoutTarget} completed',
                       ),
                       if (widget.workouts.history.isNotEmpty)
                         Text('Recent: ${widget.workouts.history.first.name}'),
@@ -596,71 +647,75 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
     );
   }
 
-  String _km(double meters) => '${(meters / 1000).toStringAsFixed(2)} km';
   String _amount(num? value, String unit) =>
       value == null ? 'Unknown' : '${value.toStringAsFixed(0)} $unit';
-  String _goalLabel(num? value, num? goal, String unit) => goal == null
-      ? 'No goal set'
-      : value == null
-      ? 'No recorded value · Goal ${_amount(goal, unit)}'
-      : '${_amount(value, unit)} / ${_amount(goal, unit)}';
-  Widget _metric(String label, String value, String detail) => SizedBox(
-    width: 205,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: ProtoColors.border),
-        borderRadius: BorderRadius.circular(12),
+  Widget _metric(String label, String value, String detail) =>
+      FitnessMetricCard(
+        label: label,
+        value: value,
+        detail: detail,
+        icon: switch (label) {
+          'Steps' => Icons.directions_walk,
+          'Distance' => Icons.route_outlined,
+          'Active time' => Icons.timer_outlined,
+          'Calories consumed' => Icons.local_fire_department_outlined,
+          'Protein' => Icons.egg_outlined,
+          'Water' => Icons.water_drop_outlined,
+          'Workouts' => Icons.fitness_center,
+          'Gym time' => Icons.sports_gymnastics_outlined,
+          _ => Icons.monitor_heart_outlined,
+        },
+      );
+  Widget _ringTile(
+    String title,
+    double? progress,
+    String amount,
+    String detail,
+    IconData icon,
+  ) {
+    final viewport = MediaQuery.sizeOf(context).width;
+    final tileWidth = viewport < 340
+        ? 112.0
+        : viewport < 380
+        ? 130.0
+        : 150.0;
+    final ringSize = viewport < 340
+        ? 104.0
+        : viewport < 380
+        ? 116.0
+        : 132.0;
+    return SizedBox(
+      width: tileWidth,
+      child: Column(
+        children: [
+          FitnessProgressRing(
+            value: progress,
+            center: amount,
+            label: title,
+            icon: icon,
+            size: ringSize,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            detail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: ProtoColors.muted, fontSize: 11),
+          ),
+        ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(color: ProtoColors.muted, fontSize: 12),
-            ),
-            Text(
-              value,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-            ),
-            Text(
-              detail,
-              style: const TextStyle(color: ProtoColors.muted, fontSize: 11),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-  Widget _progress(String label, double? fraction, String detail) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 7),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('$label · $detail'),
-        const SizedBox(height: 4),
-        LinearProgressIndicator(
-          value: fraction ?? 0,
-          color: fraction == null ? ProtoColors.border : ProtoColors.lime,
-          backgroundColor: ProtoColors.border,
-          semanticsLabel:
-              '$label progress ${fraction == null ? 'unavailable' : '${(fraction * 100).round()} percent'}',
-        ),
-      ],
-    ),
-  );
-  Widget _card(String title, Widget body) => Card(
-    margin: const EdgeInsets.only(top: 14),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
+    );
+  }
+
+  Widget _progress(String label, double? fraction, String detail) =>
+      FitnessProgressBar(label: label, value: fraction, detail: detail);
+  Widget _card(String title, Widget body) => Padding(
+    padding: const EdgeInsets.only(top: 14),
+    child: FitnessSurface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-          ),
+          FitnessSectionTitle(title),
           const SizedBox(height: 10),
           body,
         ],

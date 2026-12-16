@@ -1,81 +1,84 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:health/health.dart';
 
 import '../domain/activity_models.dart';
 import 'activity_sources.dart';
+import 'device_sensor_step_source.dart';
 
-HealthStepSource createHealthStepSource() => PlatformHealthStepSource();
+HealthStepSource createHealthStepSource() =>
+    Platform.isAndroid ? DeviceSensorStepSource() : IosHealthStepSource();
 
-class PlatformHealthStepSource implements HealthStepSource {
+/// Each day uses local midnight; the current day ends at the read time.
+List<({String localDate, DateTime start, DateTime end})> stepReadWindows(
+    DateTime now) {
+  final local = now.toLocal();
+  return [
+    for (var offset = 6; offset >= 0; offset--)
+      (
+        localDate: localDay(DateTime(local.year, local.month, local.day - offset)),
+        start: DateTime(local.year, local.month, local.day - offset),
+        end: offset == 0
+            ? local
+            : DateTime(local.year, local.month, local.day - offset + 1),
+      ),
+  ];
+}
+
+/// Existing iOS HealthKit path. Independent Core Motion support is a follow-up.
+class IosHealthStepSource implements HealthStepSource {
   final Health _health = Health();
 
   @override
   Future<HealthReadResult> readWeek({required bool requestAccess, DateTime? now}) async {
-    if (!Platform.isAndroid && !Platform.isIOS) {
+    if (!Platform.isIOS) {
       return const HealthReadResult(SourceAvailability.unsupported);
     }
     try {
       await _health.configure();
-      if (Platform.isAndroid) {
-        final status = await _health.getHealthConnectSdkStatus();
-        if (status != HealthConnectSdkStatus.sdkAvailable) {
-          return HealthReadResult(SourceAvailability.unavailable,
-            message: status == HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired
-              ? 'Install or update Health Connect, then try again.'
-              : 'Health Connect is unavailable on this device.');
-        }
-        final permitted = await _health.hasPermissions([HealthDataType.STEPS]);
-        if (permitted != true && !requestAccess) {
-          return const HealthReadResult(SourceAvailability.denied,
-              message: 'Allow step access in Health Connect to show steps.');
-        }
-      }
       if (requestAccess) {
         final completed = await _health.requestAuthorization([HealthDataType.STEPS],
             permissions: [HealthDataAccess.READ]);
         if (!completed) {
           return const HealthReadResult(SourceAvailability.denied,
-              message: 'Step access was not granted. You can continue recording GPS activities.');
+              message: 'Step access was not granted in Apple Health.');
         }
       }
-      if (Platform.isAndroid &&
-          await _health.hasPermissions([HealthDataType.STEPS]) != true) {
-        return const HealthReadResult(SourceAvailability.denied,
-            message: 'Allow step access in Health Connect to show steps.');
-      }
-      // iOS deliberately does not disclose whether read permission was denied.
-      final clock = now ?? DateTime.now();
+      final clock = (now ?? DateTime.now()).toLocal();
       final days = <StepDay>[];
-      for (var offset = 6; offset >= 0; offset--) {
-        final day = DateTime(clock.year, clock.month, clock.day - offset);
-        final end = offset == 0 ? clock : DateTime(day.year, day.month, day.day + 1);
-        final steps = await _health.getTotalStepsInInterval(day, end,
-            includeManualEntry: false);
-        days.add(StepDay(localDate: localDay(day), steps: steps,
-          source: Platform.isAndroid ? StepSource.healthConnect : StepSource.healthKit,
+      for (final window in stepReadWindows(clock)) {
+        final total = await _health.getTotalStepsInInterval(window.start, window.end);
+        final hasRecords = total != 0 || (await _health.getHealthDataFromTypes(
+          types: [HealthDataType.STEPS],
+          startTime: window.start,
+          endTime: window.end,
+          limit: 1,
+        )).isNotEmpty;
+        days.add(StepDay(localDate: window.localDate,
+          steps: hasRecords ? total : null,
+          source: StepSource.healthKit,
           readAt: clock.toUtc()));
       }
       return HealthReadResult(SourceAvailability.ready, days: days,
-        message: Platform.isIOS
-          ? 'HealthKit does not reveal denied read access. If steps stay at 0, check Health permissions.'
+        message: days.last.steps == null
+          ? 'No readable steps today. HealthKit hides denied read access; check Health permissions.'
           : null);
     } on HealthException catch (error) {
       if (error.errorCode == HealthErrorCode.permissionDenied) {
         return const HealthReadResult(SourceAvailability.denied,
-            message: 'Step access is denied. Check health permissions and retry.');
+            message: 'Step access is denied in Apple Health.');
       }
       if (error.errorCode == HealthErrorCode.notSupported) {
         return const HealthReadResult(SourceAvailability.unsupported);
       }
       return const HealthReadResult(SourceAvailability.error,
-          message: 'Steps could not be read. Try again when the device is available.');
+          message: 'Apple Health steps could not be read. Try again.');
     } on UnsupportedError {
       return const HealthReadResult(SourceAvailability.unavailable,
-          message: 'The device health service is unavailable.');
+          message: 'Apple Health is unavailable.');
     } catch (_) {
       return const HealthReadResult(SourceAvailability.error,
-          message: 'Steps could not be read. Check permissions and retry.');
+          message: 'Apple Health steps could not be read. Check permissions and retry.');
     }
   }
 }

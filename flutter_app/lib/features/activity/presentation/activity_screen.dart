@@ -25,6 +25,7 @@ String _kind(ActivityKind kind) => switch (kind) {
   ActivityKind.cycling => 'Cycling',
 };
 String _source(StepSource? source) => switch (source) {
+  StepSource.deviceSensor => 'Device sensor · offline',
   StepSource.healthConnect => 'Health Connect',
   StepSource.healthKit => 'Apple Health',
   null => 'No health source',
@@ -42,7 +43,15 @@ class _ActivityScreenState extends State<ActivityScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(widget.controller.load());
+    unawaited(_loadAndRefresh());
+  }
+
+  Future<void> _loadAndRefresh() async {
+    await widget.controller.load();
+    if (widget.controller.canRecord) {
+      // Read already-granted access on open; only the button prompts.
+      await widget.controller.refreshSteps(requestAccess: false);
+    }
   }
 
   Future<void> _editGoal() async {
@@ -189,7 +198,10 @@ class _ActivityScreenState extends State<ActivityScreen> {
                           const SizedBox(height: 8),
                           Text(
                             today.steps == null
-                                ? 'Connect your health data'
+                                ? (activity.healthAvailability ==
+                                          SourceAvailability.ready
+                                      ? 'No steps recorded today'
+                                      : 'Start device step tracking')
                                 : '${(today.steps! / today.stepGoal * 100).round()}% of your goal',
                             style: const TextStyle(
                               fontSize: 21,
@@ -223,7 +235,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                                 label: Text(
                                   activity.busy
                                       ? 'Reading steps…'
-                                      : 'Connect / refresh steps',
+                                      : 'Start / refresh device steps',
                                 ),
                               ),
                             ],

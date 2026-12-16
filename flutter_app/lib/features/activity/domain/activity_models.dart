@@ -4,7 +4,7 @@ import 'package:uuid/uuid.dart';
 
 enum ActivityKind { walking, running, cycling }
 enum ActivityStatus { recording, paused, finished }
-enum StepSource { healthConnect, healthKit }
+enum StepSource { healthConnect, healthKit, deviceSensor }
 enum SourceAvailability { ready, denied, unavailable, unsupported, error }
 
 String localDay(DateTime date) =>
@@ -173,7 +173,8 @@ class StepDay {
   const StepDay({required this.localDate, required this.steps,
     required this.source, required this.readAt});
   final String localDate;
-  final int steps;
+  /// Null means the source returned no records; zero is a measured zero.
+  final int? steps;
   final StepSource source;
   final DateTime readAt;
   Map<String, Object?> toJson() => {
@@ -181,7 +182,7 @@ class StepDay {
     'readAt': readAt.toUtc().toIso8601String(),
   };
   factory StepDay.fromJson(Map<String, Object?> json) => StepDay(
-    localDate: json['localDate'] as String, steps: json['steps'] as int,
+    localDate: json['localDate'] as String, steps: json['steps'] as int?,
     source: StepSource.values.byName(json['source'] as String),
     readAt: DateTime.parse(json['readAt'] as String).toUtc(),
   );

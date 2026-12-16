@@ -24,6 +24,7 @@ class ActivityController extends ChangeNotifier {
   ActivityStore? _store;
   Future<void>? _loading;
   StreamSubscription<RoutePoint>? _location;
+  StreamSubscription<void>? _stepUpdates;
   Timer? _ticker;
   DateTime? _lastAcceptedLocationAt;
   final List<ActivitySession> _sessions = [];
@@ -68,6 +69,16 @@ class ActivityController extends ChangeNotifier {
         }
       }
       loaded = true;
+      if (_health is StepEventSource) {
+        _stepUpdates ??= (_health as StepEventSource).updates.listen(
+          (_) => unawaited(refreshSteps(requestAccess: false)),
+          onError: (_) {
+            healthAvailability = SourceAvailability.error;
+            message = 'Live step updates stopped. Reopen Activity to retry.';
+            _notify();
+          },
+        );
+      }
     } catch (_) {
       message =
           'Local activity storage is unavailable. Recording is disabled to protect your data.';
@@ -103,7 +114,11 @@ class ActivityController extends ChangeNotifier {
     final key = localDay(date.toLocal());
     final matches =
         _stepDays.values.where((day) => day.localDate == key).toList()
-          ..sort((a, b) => b.readAt.compareTo(a.readAt));
+          ..sort((a, b) {
+            if (a.source == StepSource.deviceSensor && b.source != StepSource.deviceSensor) return -1;
+            if (b.source == StepSource.deviceSensor && a.source != StepSource.deviceSensor) return 1;
+            return b.readAt.compareTo(a.readAt);
+          });
     final stepDay = matches.isEmpty ? null : matches.first;
     var walk = 0.0;
     var seconds = 0;
@@ -144,12 +159,15 @@ class ActivityController extends ChangeNotifier {
       );
       healthAvailability = result.availability;
       message = result.message;
-      if (result.availability == SourceAvailability.ready) {
+      if (result.availability == SourceAvailability.ready ||
+          result.days.any((day) => day.source == StepSource.deviceSensor)) {
         for (final day in result.days) {
-          if (day.steps < 0) continue;
+          if (day.steps != null && day.steps! < 0) continue;
+          final key = '${day.source.name}:${day.localDate}';
+          if (_stepDays.containsKey(key) && _stepDays[key]!.steps == day.steps) continue;
           await _store!.saveStepDay(day);
           // Replace the source/day snapshot; never add imported and GPS steps.
-          _stepDays['${day.source.name}:${day.localDate}'] = day;
+          _stepDays[key] = day;
         }
       }
     } catch (_) {
@@ -382,6 +400,7 @@ class ActivityController extends ChangeNotifier {
     _disposed = true;
     _ticker?.cancel();
     unawaited(_location?.cancel() ?? Future<void>.value());
+    unawaited(_stepUpdates?.cancel() ?? Future<void>.value());
     if (_store != null) unawaited(_store!.close());
     super.dispose();
   }

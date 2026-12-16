@@ -78,7 +78,7 @@ Future<void> main() async {
     final day = StepDay(
       localDate: localDay(date),
       steps: counts[i],
-      source: StepSource.healthConnect,
+      source: StepSource.deviceSensor,
       readAt: date.add(const Duration(hours: 18)),
     );
     stepDays.add(day);

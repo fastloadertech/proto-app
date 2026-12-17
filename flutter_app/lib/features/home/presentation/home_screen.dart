@@ -8,6 +8,7 @@ import '../../../core/widgets/section_heading.dart';
 import '../../catalog/domain/product.dart';
 import '../../catalog/presentation/product_detail_screen.dart';
 import '../../catalog/presentation/product_listing_screen.dart';
+import 'widgets/home_quick_navigation.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -186,37 +187,17 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 19),
-                    if (onOpenActivity != null) ...[
-                      FilledButton.icon(
-                        onPressed: onOpenActivity,
-                        icon: const Icon(Icons.monitor_heart_outlined),
-                        label: const Text('Activity • steps and GPS'),
+                    if (onOpenActivity != null ||
+                        onOpenNutrition != null ||
+                        onOpenWorkouts != null ||
+                        onOpenHealth != null) ...[
+                      HomeQuickNavigation(
+                        onActivity: onOpenActivity,
+                        onNutrition: onOpenNutrition,
+                        onWorkouts: onOpenWorkouts,
+                        onHealth: onOpenHealth,
                       ),
-                      const SizedBox(height: 12),
-                    ],
-                    if (onOpenNutrition != null) ...[
-                      FilledButton.tonalIcon(
-                        onPressed: onOpenNutrition,
-                        icon: const Icon(Icons.restaurant_menu),
-                        label: const Text('Nutrition • food and water'),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    if (onOpenWorkouts != null) ...[
-                      FilledButton.tonalIcon(
-                        onPressed: onOpenWorkouts,
-                        icon: const Icon(Icons.fitness_center),
-                        label: const Text('Workouts • gym and strength'),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    if (onOpenHealth != null) ...[
-                      FilledButton.icon(
-                        onPressed: onOpenHealth,
-                        icon: const Icon(Icons.favorite_border),
-                        label: const Text('Health dashboard'),
-                      ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                     ],
                     InkWell(
                       onTap: () => _browse(context, search: true),

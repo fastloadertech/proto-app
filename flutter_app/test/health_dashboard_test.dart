@@ -309,8 +309,8 @@ void main() {
     await tester.ensureVisible(find.text('Explore as guest'));
     await tester.tap(find.text('Explore as guest'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Health dashboard'));
-    await tester.tap(find.text('Health dashboard'));
+    await tester.ensureVisible(find.byKey(const ValueKey('home-quick-health')));
+    await tester.tap(find.byKey(const ValueKey('home-quick-health')));
     await tester.pumpAndSettle();
     expect(find.byType(HealthDashboardScreen), findsOneWidget);
     expect(tester.takeException(), isNull);

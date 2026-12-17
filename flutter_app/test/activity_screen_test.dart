@@ -117,8 +117,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Explore as guest'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Activity • steps and GPS'));
-      await tester.tap(find.text('Activity • steps and GPS'));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('home-quick-activity')),
+      );
+      await tester.tap(find.byKey(const ValueKey('home-quick-activity')));
       await tester.pumpAndSettle();
       expect(find.byType(ActivityScreen), findsOneWidget);
       expect(find.textContaining('No health source'), findsOneWidget);

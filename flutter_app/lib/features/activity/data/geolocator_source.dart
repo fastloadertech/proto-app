@@ -59,8 +59,15 @@ class GeolocatorSource implements GpsSource {
         distanceFilter: 8,
       );
     }
-    return geo.Geolocator.getPositionStream(locationSettings: settings).map((position) =>
-      RoutePoint(latitude: position.latitude, longitude: position.longitude,
-        accuracyMeters: position.accuracy, recordedAt: position.timestamp.toUtc()));
+    return geo.Geolocator.getPositionStream(locationSettings: settings).map(
+      (position) => RoutePoint(
+        latitude: position.latitude,
+        longitude: position.longitude,
+        accuracyMeters: position.accuracy,
+        recordedAt: position.timestamp.toUtc(),
+        altitudeMeters: position.altitude,
+        verticalAccuracyMeters: position.altitudeAccuracy,
+      ),
+    );
   }
 }

@@ -8,6 +8,7 @@ import 'package:proto/features/activity/data/activity_sources.dart';
 import 'package:proto/features/activity/data/activity_store.dart';
 import 'package:proto/features/activity/domain/activity_models.dart';
 import 'package:proto/features/activity/presentation/activity_screen.dart';
+import 'package:proto/features/activity/presentation/live_activity_screen.dart';
 import 'package:sembast/sembast_memory.dart';
 
 class _NoHealth implements HealthStepSource {
@@ -132,8 +133,20 @@ void main() {
       await tester.scrollUntilVisible(walkingButton, 250);
       await tester.tap(walkingButton);
       await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pumpAndSettle();
       expect(controller.active?.status, ActivityStatus.recording);
-      await tester.ensureVisible(find.text('Pause'));
+      expect(find.byType(LiveActivityScreen), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Pause'),
+        250,
+        scrollable: find.descendant(
+          of: find.byType(LiveActivityScreen),
+          matching: find.byType(Scrollable),
+        ),
+      );
       expect(find.text('Pause'), findsOneWidget);
       await tester.tap(find.text('Pause'));
       await tester.pumpAndSettle();
@@ -153,6 +166,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.active, isNull);
       expect(find.byType(ActivityDetailScreen), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Recorded route points: 0'),
+        250,
+        scrollable: find.descendant(
+          of: find.byType(ActivityDetailScreen),
+          matching: find.byType(Scrollable),
+        ),
+      );
       expect(find.text('Recorded route points: 0'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

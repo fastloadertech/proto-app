@@ -73,7 +73,9 @@ class _Fixture {
 var _fixtureSequence = 0;
 Future<_Fixture> _fixture() async {
   final sequence = _fixtureSequence++;
-  final now = DateTime(2026, 12, 14, 10);
+  // Weekly targets apply to the current week; keep this fixture in that week.
+  final today = DateTime.now();
+  final now = DateTime(today.year, today.month, today.day, 10);
   final activityStore = SembastActivityStore(
     await newDatabaseFactoryMemory().openDatabase('health-a-$sequence'),
   );

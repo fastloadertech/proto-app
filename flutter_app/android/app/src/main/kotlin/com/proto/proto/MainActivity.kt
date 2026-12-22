@@ -18,6 +18,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        ActivityShareBridge(this, messenger)
         MethodChannel(messenger, "com.proto.proto/steps").setMethodCallHandler { call, result ->
             when (call.method) {
                 "snapshot" -> {

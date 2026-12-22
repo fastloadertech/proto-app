@@ -8,6 +8,8 @@ import '../../../core/theme/fitness_widgets.dart';
 import '../data/activity_controller.dart';
 import '../domain/activity_models.dart';
 import 'activity_route_map.dart';
+import 'activity_share.dart';
+import 'live_activity_screen.dart';
 
 String _duration(Duration value) {
   final hours = value.inHours;
@@ -95,7 +97,19 @@ class _ActivityScreenState extends State<ActivityScreen> {
     }
   }
 
-  Future<void> _finish() async {
+  Future<void> _start(ActivityKind kind) async {
+    if (!await widget.controller.start(kind) || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LiveActivityScreen(
+          controller: widget.controller,
+          onFinish: () => _finish(fromLive: true),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _finish({bool fromLive = false}) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -117,12 +131,17 @@ class _ActivityScreenState extends State<ActivityScreen> {
     );
     if (confirmed != true) return;
     final session = await widget.controller.finish();
-    if (session != null && mounted)
+    if (session != null && mounted) {
+      if (fromLive) Navigator.of(context).pop();
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => ActivityDetailScreen(session: session),
+          builder: (_) => ActivityDetailScreen(
+            session: session,
+            controller: widget.controller,
+          ),
         ),
       );
+    }
   }
 
   @override
@@ -320,7 +339,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                         FilledButton.tonalIcon(
                           key: ValueKey('activity-start-${kind.name}'),
                           onPressed: activity.canRecord && !activity.busy
-                              ? () => unawaited(activity.start(kind))
+                              ? () => unawaited(_start(kind))
                               : null,
                           icon: Icon(switch (kind) {
                             ActivityKind.walking => Icons.directions_walk,
@@ -448,8 +467,10 @@ class _ActivityScreenState extends State<ActivityScreen> {
                           trailing: Text(_distance(session.distanceMeters)),
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  ActivityDetailScreen(session: session),
+                              builder: (_) => ActivityDetailScreen(
+                                session: session,
+                                controller: activity,
+                              ),
                             ),
                           ),
                         ),
@@ -518,6 +539,18 @@ class _ActivityScreenState extends State<ActivityScreen> {
           Wrap(
             spacing: 10,
             children: [
+              FilledButton.tonalIcon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => LiveActivityScreen(
+                      controller: activity,
+                      onFinish: () => _finish(fromLive: true),
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.open_in_full),
+                label: const Text('Open tracking'),
+              ),
               if (session.status == ActivityStatus.recording)
                 OutlinedButton.icon(
                   onPressed: () => unawaited(activity.pause()),
@@ -546,21 +579,62 @@ class _ActivityScreenState extends State<ActivityScreen> {
 }
 
 class ActivityDetailScreen extends StatelessWidget {
-  const ActivityDetailScreen({super.key, required this.session});
+  const ActivityDetailScreen({
+    super.key,
+    required this.session,
+    this.controller,
+  });
   final ActivitySession session;
+  final ActivityController? controller;
+
+  Future<void> _delete(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete activity?'),
+        content: const Text(
+          'This permanently removes the activity and its GPS route from this device.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep activity'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || controller == null) return;
+    final deleted = await controller!.deleteCompleted(session.id);
+    if (context.mounted && deleted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final average = session.kind == ActivityKind.cycling
         ? ActivityMath.speedKmPerHour(
             session.distanceMeters,
-            session.accumulated,
+            session.movingDuration,
           )
         : ActivityMath.paceMinutesPerKm(
             session.distanceMeters,
-            session.accumulated,
+            session.movingDuration,
           );
     return Scaffold(
-      appBar: AppBar(title: Text('${_kind(session.kind)} details')),
+      appBar: AppBar(
+        title: Text('${_kind(session.kind)} summary'),
+        actions: [
+          if (controller != null)
+            IconButton(
+              tooltip: 'Delete activity',
+              onPressed: () => _delete(context),
+              icon: const Icon(Icons.delete_outline),
+            ),
+        ],
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 860),
@@ -568,36 +642,99 @@ class ActivityDetailScreen extends StatelessWidget {
             padding: const EdgeInsets.all(20),
             children: [
               Text(
-                session.localDate,
+                'PROTO  /  ${_kind(session.kind).toUpperCase()}',
+                style: const TextStyle(
+                  color: ProtoColors.lime,
+                  letterSpacing: 1.4,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (session.title != null)
+                Text(
+                  session.title!,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              Text(
+                session.startedAt.toLocal().toString().split('.').first,
                 style: const TextStyle(color: ProtoColors.muted),
               ),
-              const SizedBox(height: 8),
-              Text(
-                _distance(session.distanceMeters),
-                style: const TextStyle(
-                  fontSize: 36,
+              const SizedBox(height: 16),
+              const Text(
+                'DISTANCE',
+                style: TextStyle(
+                  color: ProtoColors.muted,
+                  fontSize: 11,
                   fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
                 ),
               ),
               Text(
-                'Duration ${_duration(session.accumulated)} • Phone GPS',
-                style: const TextStyle(color: ProtoColors.muted),
+                _distance(session.distanceMeters),
+                style: const TextStyle(
+                  fontSize: 52,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
-              const SizedBox(height: 18),
-              ActivityRouteMap(points: session.points, height: 320),
-              const SizedBox(height: 18),
-              Text(
-                'Average ${session.kind == ActivityKind.cycling ? 'speed' : 'pace'}: '
-                '${average == null ? '—' : average.toStringAsFixed(1)} '
-                '${session.kind == ActivityKind.cycling ? 'km/h' : 'min/km'}',
+              const SizedBox(height: 14),
+              ActivityRouteMap(points: session.points, height: 360),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ActivityShareScreen(session: session),
+                  ),
+                ),
+                icon: const Icon(Icons.ios_share_rounded),
+                label: const Text('Share Activity'),
               ),
-              Text(
-                'Estimated calories: ~${session.estimatedKcal.round()} kcal (70 kg assumption)',
+              const SizedBox(height: 16),
+              FitnessMetricGrid(
+                children: [
+                  FitnessMetricCard(
+                    label: 'Moving time',
+                    value: _duration(session.movingDuration),
+                    icon: Icons.directions_run,
+                  ),
+                  FitnessMetricCard(
+                    label: 'Total elapsed',
+                    value: _duration(
+                      session.elapsedAt(session.endedAt ?? DateTime.now()),
+                    ),
+                    icon: Icons.timer_outlined,
+                  ),
+                  FitnessMetricCard(
+                    label: session.kind == ActivityKind.cycling
+                        ? 'Average speed'
+                        : 'Average pace',
+                    value: average == null
+                        ? '—'
+                        : '${average.toStringAsFixed(1)} ${session.kind == ActivityKind.cycling ? 'km/h' : 'min/km'}',
+                    icon: Icons.speed,
+                  ),
+                  FitnessMetricCard(
+                    label: 'Est. calories',
+                    value: '~${session.estimatedKcal.round()} kcal',
+                    icon: Icons.local_fire_department_outlined,
+                  ),
+                  if (session.elevationGainMeters != null)
+                    FitnessMetricCard(
+                      label: 'Elevation gain',
+                      value: '${session.elevationGainMeters!.round()} m',
+                      icon: Icons.terrain_outlined,
+                    ),
+                ],
               ),
+              const SizedBox(height: 10),
+              Text('Pause intervals: ${session.pauseIntervals.length}'),
               Text('Recorded route points: ${session.points.length}'),
               const SizedBox(height: 8),
               const Text(
-                'GPS points are saved on this device only. The route plot uses no external map service.',
+                'GPS points are saved on this device only. Calories assume 70 kg. Daily device steps are tracked separately.',
                 style: TextStyle(color: ProtoColors.muted),
               ),
             ],

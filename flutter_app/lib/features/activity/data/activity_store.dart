@@ -2,13 +2,15 @@ import 'package:sembast/sembast.dart';
 
 import '../domain/activity_models.dart';
 import 'activity_database_io.dart'
-    if (dart.library.js_interop) 'activity_database_web.dart' as platform;
+    if (dart.library.js_interop) 'activity_database_web.dart'
+    as platform;
 
 abstract interface class ActivityStore {
   Future<List<ActivitySession>> loadSessions();
   Future<List<StepDay>> loadStepDays();
   Future<Map<String, int>> loadGoalHistory();
   Future<void> saveSession(ActivitySession session, {RoutePoint? newPoint});
+  Future<void> deleteSession(String id);
   Future<void> saveStepDay(StepDay day);
   Future<void> saveGoal(String localDate, int steps);
   Future<void> close();
@@ -31,37 +33,50 @@ class SembastActivityStore implements ActivityStore {
     final sessions = <String, ActivitySession>{};
     for (final record in records) {
       try {
-        final session = ActivitySession.fromJson(Map<String, Object?>.from(record.value));
+        final session = ActivitySession.fromJson(
+          Map<String, Object?>.from(record.value),
+        );
         sessions[session.id] = session;
       } catch (_) {
         // An invalid individual record cannot erase the remaining local history.
       }
     }
-    final route = await _points.find(database, finder: Finder(sortOrders: [SortOrder('sequence')]));
+    final route = await _points.find(
+      database,
+      finder: Finder(sortOrders: [SortOrder('sequence')]),
+    );
     for (final record in route) {
       try {
         final value = record.value;
         final session = sessions[value['sessionId']];
         if (session != null) {
-          session.points.add(RoutePoint.fromJson(Map<String, Object?>.from(value['point'] as Map)));
+          session.points.add(
+            RoutePoint.fromJson(
+              Map<String, Object?>.from(value['point'] as Map),
+            ),
+          );
         }
       } catch (_) {
         // Ignore one malformed route point.
       }
     }
-    return sessions.values.toList()..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    return sessions.values.toList()
+      ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
   }
 
   @override
   Future<List<StepDay>> loadStepDays() async {
     final records = await _stepDays.find(database);
-    return records.map((record) {
-      try {
-        return StepDay.fromJson(Map<String, Object?>.from(record.value));
-      } catch (_) {
-        return null;
-      }
-    }).whereType<StepDay>().toList();
+    return records
+        .map((record) {
+          try {
+            return StepDay.fromJson(Map<String, Object?>.from(record.value));
+          } catch (_) {
+            return null;
+          }
+        })
+        .whereType<StepDay>()
+        .toList();
   }
 
   @override
@@ -72,17 +87,38 @@ class SembastActivityStore implements ActivityStore {
   }
 
   @override
-  Future<void> saveSession(ActivitySession session, {RoutePoint? newPoint}) async {
+  Future<void> saveSession(
+    ActivitySession session, {
+    RoutePoint? newPoint,
+  }) async {
+    // A later GPS callback may append another point while this transaction
+    // waits. Capture the exact record and sequence before the first await.
+    final snapshot = session.toJson(includePoints: false);
+    final sequence = newPoint == null ? null : session.points.indexOf(newPoint);
+    if (newPoint != null && sequence == -1) {
+      throw StateError('Route point is not in the session.');
+    }
+    final pointSnapshot = newPoint?.toJson();
     await database.transaction((txn) async {
-      await _sessions.record(session.id).put(txn, session.toJson(includePoints: false));
+      await _sessions.record(session.id).put(txn, snapshot);
       if (newPoint != null) {
-        final sequence = session.points.length - 1;
         await _points.record('${session.id}:$sequence').put(txn, {
           'sessionId': session.id,
           'sequence': sequence,
-          'point': newPoint.toJson(),
+          'point': pointSnapshot,
         });
       }
+    });
+  }
+
+  @override
+  Future<void> deleteSession(String id) async {
+    await database.transaction((txn) async {
+      await _sessions.record(id).delete(txn);
+      await _points.delete(
+        txn,
+        finder: Finder(filter: Filter.equals('sessionId', id)),
+      );
     });
   }
 
@@ -95,8 +131,12 @@ class SembastActivityStore implements ActivityStore {
   @override
   Future<void> saveGoal(String localDate, int steps) async {
     await database.transaction((txn) async {
-      final current = await _settings.record('step_goals').get(txn) ?? <String, Object?>{};
-      await _settings.record('step_goals').put(txn, {...current, localDate: steps});
+      final current =
+          await _settings.record('step_goals').get(txn) ?? <String, Object?>{};
+      await _settings.record('step_goals').put(txn, {
+        ...current,
+        localDate: steps,
+      });
     });
   }
 

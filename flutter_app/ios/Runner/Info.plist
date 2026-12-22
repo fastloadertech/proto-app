@@ -8,6 +8,10 @@
 	<string>Scan packaged food barcodes and take food photos when you choose to.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a food photo for an optional recognition request.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save activity cards and transparent stickers when you choose to.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array><string>instagram-stories</string></array>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Proto does not write health data in this version.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

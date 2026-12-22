@@ -27,6 +27,8 @@ class ActivityController extends ChangeNotifier {
   StreamSubscription<void>? _stepUpdates;
   Timer? _ticker;
   DateTime? _lastAcceptedLocationAt;
+  double? gpsAccuracyMeters;
+  DateTime? gpsLastFixAt;
   final List<ActivitySession> _sessions = [];
   final Map<String, StepDay> _stepDays = {};
   final Map<String, int> _goals = {};
@@ -42,6 +44,19 @@ class ActivityController extends ChangeNotifier {
   ActivitySession? get active => _active;
   Duration get liveDuration => _active?.durationAt(_clock()) ?? Duration.zero;
   bool get canRecord => loaded && _store != null;
+  bool get gpsFixRecent =>
+      gpsLastFixAt != null &&
+      _clock().difference(gpsLastFixAt!) < const Duration(seconds: 30);
+  double? get currentSpeedKmPerHour {
+    final points = _active?.points;
+    if (points == null || points.length < 2 || !gpsFixRecent) return null;
+    final a = points[points.length - 2];
+    final b = points.last;
+    if (a.segment != b.segment) return null;
+    final seconds = b.recordedAt.difference(a.recordedAt).inMilliseconds / 1000;
+    if (seconds <= 0 || seconds > 30) return null;
+    return ActivityMath.distanceMeters(a, b) / seconds * 3.6;
+  }
 
   Future<void> load() => _loading ??= _load();
 
@@ -58,6 +73,7 @@ class ActivityController extends ChangeNotifier {
       for (final session in _sessions) {
         if (session.status == ActivityStatus.recording) {
           // Time since the last checkpoint cannot safely be attributed after a process death.
+          session.pausedAt = session.resumedAt;
           session.status = ActivityStatus.paused;
           session.resumedAt = null;
           await _store!.saveSession(session);
@@ -115,8 +131,12 @@ class ActivityController extends ChangeNotifier {
     final matches =
         _stepDays.values.where((day) => day.localDate == key).toList()
           ..sort((a, b) {
-            if (a.source == StepSource.deviceSensor && b.source != StepSource.deviceSensor) return -1;
-            if (b.source == StepSource.deviceSensor && a.source != StepSource.deviceSensor) return 1;
+            if (a.source == StepSource.deviceSensor &&
+                b.source != StepSource.deviceSensor)
+              return -1;
+            if (b.source == StepSource.deviceSensor &&
+                a.source != StepSource.deviceSensor)
+              return 1;
             return b.readAt.compareTo(a.readAt);
           });
     final stepDay = matches.isEmpty ? null : matches.first;
@@ -129,7 +149,7 @@ class ActivityController extends ChangeNotifier {
           ? session.durationAt(_clock())
           : session.accumulated;
       seconds += duration.inSeconds;
-      kcal += ActivityMath.estimatedKcal(session.kind, duration);
+      kcal += ActivityMath.estimatedKcal(session.kind, session.movingDuration);
     }
     return ActivityDaySummary(
       localDate: key,
@@ -164,7 +184,8 @@ class ActivityController extends ChangeNotifier {
         for (final day in result.days) {
           if (day.steps != null && day.steps! < 0) continue;
           final key = '${day.source.name}:${day.localDate}';
-          if (_stepDays.containsKey(key) && _stepDays[key]!.steps == day.steps) continue;
+          if (_stepDays.containsKey(key) && _stepDays[key]!.steps == day.steps)
+            continue;
           await _store!.saveStepDay(day);
           // Replace the source/day snapshot; never add imported and GPS steps.
           _stepDays[key] = day;
@@ -200,6 +221,8 @@ class ActivityController extends ChangeNotifier {
       return false;
     }
     final session = ActivitySession.begin(kind, _clock());
+    gpsAccuracyMeters = null;
+    gpsLastFixAt = null;
     try {
       await _store!.saveSession(session);
       _sessions.insert(0, session);
@@ -257,6 +280,8 @@ class ActivityController extends ChangeNotifier {
               return;
             // A stationary but accurate fix still proves that GPS is alive.
             _lastAcceptedLocationAt = _clock();
+            gpsAccuracyMeters = raw.accuracyMeters;
+            gpsLastFixAt = _clock();
             if (session.points.isNotEmpty &&
                 raw.recordedAt.difference(session.points.last.recordedAt) >
                     const Duration(minutes: 2)) {
@@ -269,6 +294,8 @@ class ActivityController extends ChangeNotifier {
               accuracyMeters: raw.accuracyMeters,
               recordedAt: raw.recordedAt,
               segment: session.segmentIndex,
+              altitudeMeters: raw.altitudeMeters,
+              verticalAccuracyMeters: raw.verticalAccuracyMeters,
             );
             if (!session.addPoint(point, now: _clock())) return;
             try {
@@ -388,6 +415,58 @@ class ActivityController extends ChangeNotifier {
           'Activity could not be saved. Keep the app open and retry Finish.';
       _notify();
       return null;
+    }
+  }
+
+  Future<bool> discard() async {
+    final session = _active;
+    if (session == null || _store == null) return false;
+    _ticker?.cancel();
+    await _location?.cancel();
+    _location = null;
+    try {
+      await _store!.deleteSession(session.id);
+      _sessions.remove(session);
+      _active = null;
+      message = null;
+      _notify();
+      return true;
+    } catch (_) {
+      session.pause(_clock());
+      message = 'Activity could not be discarded. It remains saved paused.';
+      _notify();
+      return false;
+    }
+  }
+
+  Future<bool> deleteCompleted(String id) async {
+    await load();
+    final matches = _sessions.where(
+      (item) => item.id == id && item.status == ActivityStatus.finished,
+    );
+    if (matches.isEmpty || _store == null) return false;
+    try {
+      await _store!.deleteSession(id);
+      _sessions.removeWhere((item) => item.id == id);
+      _notify();
+      return true;
+    } catch (_) {
+      message = 'Activity could not be deleted. Try again.';
+      _notify();
+      return false;
+    }
+  }
+
+  Future<void> renameCompleted(ActivitySession session, String? title) async {
+    if (session.status != ActivityStatus.finished || _store == null) return;
+    final previous = session.title;
+    session.title = title?.trim().isEmpty == true ? null : title?.trim();
+    try {
+      await _store!.saveSession(session);
+      _notify();
+    } catch (_) {
+      session.title = previous;
+      rethrow;
     }
   }
 
